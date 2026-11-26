@@ -540,3 +540,12 @@ Route::prefix('v1')->group(function () {
             );
         });
 });
+
+Route::prefix('v1')->middleware('auth:sanctum')->group(function(){
+ Route::get('dhamma/{id}',[\App\Http\Controllers\Api\V1\DhammaController::class,'state'])->whereNumber('id');
+ Route::post('dhamma/{id}/offer',[\App\Http\Controllers\Api\V1\DhammaController::class,'offer'])->whereNumber('id')->middleware('throttle:20,1');
+ Route::middleware('admin')->group(function(){
+ Route::post('admin/dhamma/credit',[\App\Http\Controllers\Api\V1\DhammaController::class,'credit']);
+ Route::put('admin/dhamma/flowers/{code}',[\App\Http\Controllers\Api\V1\DhammaController::class,'price']);
+ });
+});

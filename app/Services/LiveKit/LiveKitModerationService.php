@@ -389,6 +389,7 @@ class LiveKitModerationService
 
                 'avatar_url' =>
                     $user->avatar_url,
+                'gender' => $user->gender,
 
                 'role' =>
                     $user->role,

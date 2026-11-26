@@ -1,0 +1,39 @@
+<?php
+namespace App\Http\Controllers\Api\V1;
+use App\Http\Controllers\Controller;
+use App\Models\VoiceSession;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+class DhammaController extends Controller {
+ private function session(Request $r, int $id): VoiceSession {
+  abort_unless($r->user()->canJoinVoice(),403);
+  return VoiceSession::whereKey($id)->where('status','active')->firstOrFail();
+ }
+ public function state(Request $r,int $id) {
+  $this->session($r,$id);
+  return response()->json(['data'=>['balance'=>(int)DB::table('dhamma_wallets')->where('user_id',$r->user()->id)->value('balance'),'flowers'=>DB::table('dhamma_flowers')->get(),'offerings'=>DB::table('dhamma_offerings')->where('session_id',$id)->latest('id')->limit(20)->get()->reverse()->values(),'total'=>DB::table('dhamma_offerings')->where('session_id',$id)->count()]]);
+ }
+ public function offer(Request $r,int $id) {
+  $session=$this->session($r,$id);$uid=$r->user()->id;
+  $v=$r->validate(['flower'=>'required|string|exists:dhamma_flowers,code','request_id'=>'required|uuid']);
+  DB::transaction(function() use($uid,$id,$v){
+   DB::table('dhamma_wallets')->insertOrIgnore(['user_id'=>$uid,'balance'=>0]);
+   $wallet=DB::table('dhamma_wallets')->where('user_id',$uid)->lockForUpdate()->first();
+   $old=DB::table('dhamma_offerings')->where('user_id',$uid)->where('request_id',$v['request_id'])->first();
+   if($old){abort_unless($old->session_id==$id && $old->flower===$v['flower'],409);return;}
+   abort_unless(VoiceSession::whereKey($id)->where('status','active')->lockForUpdate()->first(),409);
+   $price=(int)DB::table('dhamma_flowers')->where('code',$v['flower'])->value('price');
+   abort_if($price<=0 || $wallet->balance<$price,422,'Insufficient coins');
+   DB::table('dhamma_wallets')->where('user_id',$uid)->decrement('balance',$price);
+   DB::table('dhamma_offerings')->insert(['session_id'=>$id,'user_id'=>$uid,'flower'=>$v['flower'],'price'=>$price,'request_id'=>$v['request_id'],'created_at'=>now(),'updated_at'=>now()]);
+   DB::table('dhamma_ledger')->insert(['user_id'=>$uid,'delta'=>-$price,'reason'=>'offering','created_at'=>now(),'updated_at'=>now()]);
+  },3);
+  return $this->state($r,$id);
+ }
+ public function credit(Request $r){
+  $v=$r->validate(['user_id'=>'required|integer|exists:users,id','coins'=>'required|integer|min:1|max:1000000']);
+  DB::transaction(function()use($r,$v){DB::table('dhamma_wallets')->insertOrIgnore(['user_id'=>$v['user_id'],'balance'=>0]);DB::table('dhamma_wallets')->where('user_id',$v['user_id'])->increment('balance',$v['coins']);DB::table('dhamma_ledger')->insert(['user_id'=>$v['user_id'],'delta'=>$v['coins'],'reason'=>'admin_credit','actor_id'=>$r->user()->id,'created_at'=>now(),'updated_at'=>now()]);});return response()->json(['ok'=>true]);
+ }
+ public function price(Request $r,string $code){$v=$r->validate(['price'=>'required|integer|min:1|max:1000000']);abort_unless(DB::table('dhamma_flowers')->where('code',$code)->exists(),404);DB::table('dhamma_flowers')->where('code',$code)->update($v);return response()->json(['ok'=>true]);}
+}
