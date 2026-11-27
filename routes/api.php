@@ -549,3 +549,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function(){
  Route::put('admin/dhamma/flowers/{code}',[\App\Http\Controllers\Api\V1\DhammaController::class,'price']);
  });
 });
+
+Route::prefix('v1')->middleware('auth:sanctum')->group(function(){
+ $c=\App\Http\Controllers\Api\V1\DhammaPaymentController::class;
+ Route::get('wallet',[$c,'wallet']); Route::post('wallet/topup',[$c,'submit'])->middleware('throttle:6,1');
+ Route::middleware('admin')->prefix('admin/wallet')->group(function()use($c){Route::put('methods',[$c,'methods']);Route::get('payments',[$c,'index']);Route::get('payments/{id}/receipt',[$c,'receipt']);Route::post('payments/{id}/review',[$c,'review']);});
+});
