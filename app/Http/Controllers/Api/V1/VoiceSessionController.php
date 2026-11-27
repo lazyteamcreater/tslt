@@ -291,6 +291,10 @@ class VoiceSessionController extends Controller
          * Admin / Streamer / User permission
          * အားလုံးတွက်ပေးမယ်။
          */
+        if (\Illuminate\Support\Facades\DB::table('voice_session_kicks')->where('session_id',$session->id)->where('user_id',$user->id)->exists()) {
+            return response()->json(['message'=>'You were removed from this session.','code'=>'VOICE_KICKED'],403);
+        }
+
         $token =
             $this->tokenService
             ->createTokenForUser(

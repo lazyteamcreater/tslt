@@ -357,6 +357,7 @@ class VoiceModerationController extends Controller
             return $this->noActiveRoom();
         }
 
+        \Illuminate\Support\Facades\DB::table('voice_session_kicks')->insertOrIgnore(['session_id'=>$session->id,'user_id'=>$user->id]);
         $kicked =
             $this->moderationService
                 ->kickParticipant(
@@ -365,6 +366,7 @@ class VoiceModerationController extends Controller
                 );
 
         if (!$kicked) {
+            \Illuminate\Support\Facades\DB::table('voice_session_kicks')->where('session_id',$session->id)->where('user_id',$user->id)->delete();
             return response()->json([
                 'message' =>
                     'အသုံးပြုသူကို Voice Room မှ ဖယ်ရှား၍မရပါ။',
