@@ -555,3 +555,12 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function(){
  Route::get('wallet',[$c,'wallet']); Route::post('wallet/topup',[$c,'submit'])->middleware('throttle:6,1');
  Route::middleware('admin')->prefix('admin/wallet')->group(function()use($c){Route::put('methods',[$c,'methods']);Route::get('payments',[$c,'index']);Route::get('payments/{id}/receipt',[$c,'receipt']);Route::post('payments/{id}/review',[$c,'review']);});
 });
+
+Route::prefix('v1')
+    ->middleware(['auth:sanctum', 'admin'])
+    ->group(function () {
+        Route::get('admin/finance', [
+            \App\Http\Controllers\Api\V1\AdminFinanceController::class,
+            'index'
+        ]);
+    });
