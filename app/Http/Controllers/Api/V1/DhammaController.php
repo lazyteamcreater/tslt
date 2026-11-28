@@ -12,7 +12,7 @@ class DhammaController extends Controller {
  }
  public function state(Request $r,int $id) {
   $this->session($r,$id);
-  return response()->json(['data'=>['balance'=>(int)DB::table('dhamma_wallets')->where('user_id',$r->user()->id)->value('balance'),'flowers'=>DB::table('dhamma_flowers')->get(),'offerings'=>DB::table('dhamma_offerings')->where('session_id',$id)->latest('id')->limit(20)->get()->reverse()->values(),'total'=>DB::table('dhamma_offerings')->where('session_id',$id)->sum('quantity')]]);
+  return response()->json(['data'=>['balance'=>(int)DB::table('dhamma_wallets')->where('user_id',$r->user()->id)->value('balance'),'flowers'=>DB::table('dhamma_flowers')->get(),'offerings'=>DB::table('dhamma_offerings')->leftJoin('users','users.id','=','dhamma_offerings.user_id')->where('session_id',$id)->latest('dhamma_offerings.id')->limit(20)->get(['dhamma_offerings.*','users.name'])->reverse()->values(),'total'=>DB::table('dhamma_offerings')->where('session_id',$id)->sum('quantity')]]);
  }
  public function offer(Request $r,int $id) {
   $session=$this->session($r,$id);$uid=$r->user()->id;
