@@ -18,7 +18,9 @@ class DhammaController extends Controller
     public function state(Request $r, int $id)
     {
         $this->session($r, $id);
-        return response()->json(['data' => ['balance' => (int)DB::table('dhamma_wallets')->where('user_id', $r->user()->id)->value('balance'), 'flowers' => DB::table('dhamma_flowers')->get(), 'offerings' => DB::table('dhamma_offerings')->leftJoin('users', 'users.id', '=', 'dhamma_offerings.user_id')->where('session_id', $id)->latest('dhamma_offerings.id')->limit(20)->get(['dhamma_offerings.*', 'users.name'])->reverse()->values(), 'total' => DB::table('dhamma_offerings')->where('session_id', $id)->sum('quantity')]]);
+        $now = now()->getTimestampMs();
+        $schedule = DB::table('dhamma_offerings')->leftJoin('users', 'users.id', '=', 'dhamma_offerings.user_id')->where('session_id', $id)->where('animation_start_ms', '>', $now - 9000)->orderBy('animation_start_ms')->get(['dhamma_offerings.*', 'users.name']);
+        return response()->json(['data' => ['server_ms' => $now, 'schedule' => $schedule, 'balance' => (int)DB::table('dhamma_wallets')->where('user_id', $r->user()->id)->value('balance'), 'flowers' => DB::table('dhamma_flowers')->get(), 'offerings' => DB::table('dhamma_offerings')->leftJoin('users', 'users.id', '=', 'dhamma_offerings.user_id')->where('session_id', $id)->latest('dhamma_offerings.id')->limit(20)->get(['dhamma_offerings.*', 'users.name'])->reverse()->values(), 'total' => DB::table('dhamma_offerings')->where('session_id', $id)->sum('quantity')]]);
     }
     public function offer(Request $r, int $id)
     {
@@ -38,7 +40,18 @@ class DhammaController extends Controller
             $price *= ($v['quantity'] ?? 1);
             abort_if($price <= 0 || $wallet->balance < $price, 422, 'Insufficient balance');
             DB::table('dhamma_wallets')->where('user_id', $uid)->decrement('balance', $price);
-            DB::table('dhamma_offerings')->insert(['session_id' => $id, 'user_id' => $uid, 'flower' => $v['flower'], 'price' => $price, 'quantity' => $v['quantity'] ?? 1, 'request_id' => $v['request_id'], 'created_at' => now(), 'updated_at' => now()]);
+            $now = now()->getTimestampMs();
+            $ends = array_fill(0, 4, $now + 1500);
+            $ownEnd = $now + 1500;
+            foreach (DB::table('dhamma_offerings')->where('session_id', $id)->where('animation_start_ms', '>', $now - 9000)->get() as $entry) {
+                $end = (int)$entry->animation_start_ms + 9000;
+                $slot = (int)$entry->animation_slot;
+                $ends[$slot] = max($ends[$slot], $end);
+                if ($entry->user_id == $uid) $ownEnd = max($ownEnd, $end);
+            }
+            $slot = array_search(min($ends), $ends);
+            $start = max($ends[$slot], $ownEnd);
+            DB::table('dhamma_offerings')->insert(['animation_slot' => $slot, 'animation_start_ms' => $start, 'session_id' => $id, 'user_id' => $uid, 'flower' => $v['flower'], 'price' => $price, 'quantity' => $v['quantity'] ?? 1, 'request_id' => $v['request_id'], 'created_at' => now(), 'updated_at' => now()]);
             DB::table('dhamma_ledger')->insert(['user_id' => $uid, 'delta' => -$price, 'reason' => 'offering', 'created_at' => now(), 'updated_at' => now()]);
         }, 3);
         return $this->state($r, $id);
