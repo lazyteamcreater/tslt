@@ -46,7 +46,7 @@ class DhammaPaymentController extends Controller
     public function review(Request $r, int $id)
     {
         $v = $r->validate(['status' => 'required|in:approved,rejected']);
-        DB::transaction(function () use ($r, $id, $v) {
+        $approved = DB::transaction(function () use ($r, $id, $v) {
             $p = DB::table('dhamma_payments')->where('id', $id)->lockForUpdate()->first();
             abort_unless($p, 404);
             abort_unless($p->status === 'pending', 409);
@@ -56,7 +56,25 @@ class DhammaPaymentController extends Controller
                 DB::table('dhamma_ledger')->insert(['user_id' => $p->user_id, 'delta' => $p->amount, 'reason' => 'topup:' . $id, 'actor_id' => $r->user()->id, 'created_at' => now(), 'updated_at' => now()]);
             }
             DB::table('dhamma_payments')->where('id', $id)->update(['status' => $v['status'], 'reviewer' => $r->user()->id, 'updated_at' => now()]);
+            return $v['status'] === 'approved' ? $p : null;
         }, 3);
+
+        // The wallet transaction has committed. Push failures must not undo approval.
+        if ($approved !== null) {
+            try {
+                $result = app(\App\Services\Firebase\FirebaseNotificationService::class)->sendToUser(
+                    (int) $approved->user_id,
+                    'ငွေဖြည့်သွင်းမှု အောင်မြင်ပါပြီ',
+                    'သင့် Wallet ထဲသို့ ' . number_format((int) $approved->amount) . ' ကျပ် ဖြည့်သွင်းပြီးပါပြီ။',
+                    ['type' => 'payment_approved', 'payment_id' => (string) $id, 'amount' => (string) $approved->amount]
+                );
+                if ($result['success'] === 0 || $result['failed'] > 0) {
+                    \Illuminate\Support\Facades\Log::warning('Payment approval push incomplete', ['payment_id' => $id, 'result' => $result]);
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
         return response()->json(['ok' => true]);
     }
 }

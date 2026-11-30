@@ -30,6 +30,21 @@ class FirebaseNotificationService
             ->unique()
             ->values();
 
+        return $this->sendTokens($tokens, $title, $body, $data);
+    }
+
+    public function sendToUser(int $userId, string $title, string $body, array $data = []): array
+    {
+        $tokens = DeviceToken::query()
+            ->where('user_id', $userId)
+            ->where('is_active', true)
+            ->pluck('token')->filter()->unique()->values();
+
+        return $this->sendTokens($tokens, $title, $body, $data);
+    }
+
+    private function sendTokens(\Illuminate\Support\Collection $tokens, string $title, string $body, array $data): array
+    {
         if ($tokens->isEmpty()) {
             return [
                 'total' => 0,
