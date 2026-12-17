@@ -390,6 +390,15 @@ Route::prefix('v1')->group(function () {
                 ]
             );
 
+            Route::prefix('v1/admin/wallet/history')->middleware(['auth:sanctum', 'admin'])->group(function () {
+                $c = \App\Http\Controllers\Api\V1\PaymentHistoryController::class;
+                Route::get('preview', [$c, 'preview']);
+                Route::post('archive-all', [$c, 'archiveAll'])->middleware('throttle:5,1');
+                Route::post('{id}/archive', [$c, 'archive'])->whereNumber('id');
+                Route::post('{id}/restore', [$c, 'restore'])->whereNumber('id');
+            });
+
+
             Route::put(
                 '/users/{user}/status',
                 [
